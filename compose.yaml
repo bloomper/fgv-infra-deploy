@@ -82,6 +82,7 @@ services:
       MEMBERSHIP_NAME: ${MEMBERSHIP_NAME:-Medlemskap}
       # Also where the login page's Register link goes: registration is Medlemskap's
       MEMBERSHIP_URL: https://${MEMBERSHIP_WEB_HOST:?MEMBERSHIP_WEB_HOST must be set in .env}
+      MEMBERSHIP_MCP_URL: https://${MEMBERSHIP_API_HOST:?MEMBERSHIP_API_HOST must be set in .env}/api/mcp
       SMTP_HOST: ${SMTP_HOST}
       SMTP_PORT: ${SMTP_PORT}
       SMTP_FROM: ${MAIL_FROM}

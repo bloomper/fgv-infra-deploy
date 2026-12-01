@@ -173,6 +173,7 @@ nano secrets/tailscale.env                # staging only: TS_AUTHKEY=<auth key, 
 | `SPEXIPEDIA_NAME`, `SPEXIPEDIA_WEB_HOST` | Name and `WEB_HOST` of Spexipedia (`fgv-spexipedia`)    |
 | `SPEXIPEDIA_API_HOST` | Spexipedia's `API_HOST`: audience in tokens for `fgv-spexipedia-mcp` |
 | `MEMBERSHIP_NAME`, `MEMBERSHIP_WEB_HOST` | Name and `WEB_HOST` of Medlemskap (`fgv-membership`); `https://MEMBERSHIP_WEB_HOST` is also where the login page's *Register* link goes |
+| `MEMBERSHIP_API_HOST` | Medlemskap's `API_HOST`: audience in tokens for `fgv-membership-mcp` |
 | `TAILNET_TAG`, `TAILSCALE_IMAGE` | Staging only: the Funnel machines, see *Tailnet*           |
 | `SPEXFLIX_MEDIA_HOST`, `SPEXGRAM_MEDIA_HOST`, `ACME_EMAIL` | Production only: the edge proxy, see *Edge proxy* |
 
@@ -546,6 +547,6 @@ OPTIONS only; public images, cached long) and the rest to `spexipedia-web:3000` 
 *Production*). Its API is reached by its web and the other applications on the shared network; its own hostname,
 `SPEXIPEDIA_API_HOST`, serves the whole API, like the other applications' (see `fgv-spexipedia-deploy`).
 
-Every application with an MCP server (Spexregister, Nyuppsättning, Spexipedia, Spexify, Spexflix, Spexgram and
-Spexarkiv) needs its `*_API_HOST` to reach `/api/mcp` and `/.well-known/oauth-protected-resource/*` on its API, since
+Every application with an MCP server (Spexregister, Nyuppsättning, Spexipedia, Spexify, Spexflix, Spexgram,
+Spexarkiv and Medlemskap) needs its `*_API_HOST` to reach `/api/mcp` and `/.well-known/oauth-protected-resource/*` on its API, since
 MCP clients run on the user's machine; Keycloak puts `https://<API_HOST>/api/mcp` in their tokens as audience.
