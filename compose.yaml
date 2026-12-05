@@ -13,6 +13,13 @@ x-security-opt: &security-opt
 services:
   keycloak-mysql:
     image: ${MYSQL_IMAGE:-mysql:8.4}
+    # A small footprint: no Performance Schema and no binary log (backups use mysqldump)
+    command:
+      - --performance-schema=OFF
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-128M}
+      - --disable-log-bin
+      - --skip-name-resolve
+      - --max-connections=100
     environment:
       MYSQL_DATABASE: ${KEYCLOAK_MYSQL_DATABASE}
       MYSQL_ROOT_PASSWORD_FILE: /run/secrets/KEYCLOAK_MYSQL_ROOT_PASSWORD
@@ -54,6 +61,8 @@ services:
       KC_METRICS_ENABLED: true
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN}
       KC_LOG_LEVEL: info
+      # The heap Keycloak picks itself when no memory limit is set; with one, it would take 70% of it
+      JAVA_OPTS_KC_HEAP: "-Xms64m -Xmx512m"
       KC_DB: mysql
       KC_DB_URL: jdbc:mysql://keycloak-mysql/${KEYCLOAK_MYSQL_DATABASE}
       KC_DB_USERNAME: ${KEYCLOAK_MYSQL_USER}
@@ -90,6 +99,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_SSL: ${SMTP_SSL:-false}
+    mem_limit: ${KEYCLOAK_MEMORY:-1g}
     restart: unless-stopped
     logging: *logging
     security_opt: *security-opt

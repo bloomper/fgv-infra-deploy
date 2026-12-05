@@ -350,6 +350,18 @@ docker compose down -v                    # removes the volumes: Keycloak realm 
 Stop the applications first, since their containers are attached to the shared network. Then repeat *First start*.
 Run `bin/seed-users.sh` again for the sample users. The secrets in `secrets/` and the dumps in `backups/` are kept.
 
+## Memory
+
+Every application shares the host, so the Java processes have memory limits and MySQL is kept small. Keycloak keeps the
+heap it picks when no limit is set (64–512 MB, `JAVA_OPTS_KC_HEAP`); with a limit and no setting of its own it would
+take 70% of the limit. MySQL runs without the Performance Schema and the binary log (backups use `mysqldump`), which
+halves its memory. The applications' deploy repositories do the same.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `KEYCLOAK_MEMORY` | `1g` | Keycloak's memory limit |
+| `MYSQL_BUFFER_POOL_SIZE` | `128M` | InnoDB's buffer pool of Keycloak's database |
+
 ## Production
 
 A production host differs in these ways:
