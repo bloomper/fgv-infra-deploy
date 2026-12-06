@@ -6,6 +6,10 @@
 	skip_install_trust
 }
 
+# No site has a log directive, so Caddy writes no access log. Spexarkivet's share link tokens (/share/<token>,
+# /api/share/<token>/…) and Spexgram's signed media addresses therefore never end up in a log file. If access logs are
+# added, mask the tokens as fgv-archive-deploy's README describes.
+
 (security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -15,8 +19,130 @@
 	}
 }
 
+# Admin-only addresses (Keycloak's admin console, Umami) answer 403 to everyone outside ADMIN_ALLOWED_IPS: addresses or
+# CIDR ranges separated by spaces, e.g. the tailnet and admins' fixed addresses; nobody by default (see README).
+(admins_only) {
+	@outsider not remote_ip {$ADMIN_ALLOWED_IPS}
+	respond @outsider "Forbidden" 403
+}
+
+# A web or API with nothing special: the application's own container on the shared network
+(app) {
+	import security_headers
+	encode zstd gzip
+	reverse_proxy {args[0]}
+}
+
+# The same for a web or API that takes tus uploads, whose chunks are at most 50 MB
+(app_uploads) {
+	import security_headers
+	encode zstd gzip
+	request_body {
+		max_size 60MB
+	}
+	reverse_proxy {args[0]}
+}
+
+# Signed or public media served by nginx: read-only, already compressed, streamed without buffering
+(media) {
+	import security_headers
+	@unsafe not method GET HEAD OPTIONS
+	respond @unsafe 405
+	reverse_proxy {args[0]} {
+		flush_interval -1
+	}
+}
+
+# --- fgv-infra-deploy ---
+
+# Keycloak. Public: what the applications' logins need, i.e. the realms' endpoints (login pages, tokens, keys, the
+# account console) and the themes' files. Everything else is for admins only: the admin console (/auth/admin), the
+# master realm, whose users are Keycloak's super admins, and the rest, e.g. the welcome page. The applications reach
+# Keycloak as keycloak-server:8080 on the shared network and configure-keycloak.sh inside the container, so none of
+# this affects them.
+{$KEYCLOAK_HOST} {
+	import security_headers
+	# Keycloak's addresses have no ";" in the path. Java servers may read "..;" as "..", which would get past the
+	# rules below, e.g. /auth/realms/fgv/..;/master/…
+	@path_params path_regexp ;
+	handle @path_params {
+		respond 400
+	}
+	@public {
+		path /auth/realms/* /auth/resources/* /auth/robots.txt
+		not path /auth/realms/master /auth/realms/master/*
+	}
+	handle @public {
+		reverse_proxy keycloak-server:8080
+	}
+	handle {
+		import admins_only
+		reverse_proxy keycloak-server:8080
+	}
+}
+
+# Umami's dashboard. Browsers never call Umami: the webs forward their statistics on the shared network.
+{$ANALYTICS_HOST} {
+	import security_headers
+	import admins_only
+	reverse_proxy umami-server:3000
+}
+
+# --- spexregister-deploy ---
+
+{$SPEXREGISTER_WEB_HOST} {
+	import app spexregister-web:3000
+}
+
+{$SPEXREGISTER_API_HOST} {
+	import app spexregister-api:8080
+}
+
+# --- fgv-revival-deploy (Nyuppsättning) ---
+
+{$REVIVAL_WEB_HOST} {
+	import app revival-web:3000
+}
+
+{$REVIVAL_API_HOST} {
+	import app revival-api:8080
+}
+
+# --- fgv-membership-deploy (Medlemskap) ---
+
+{$MEMBERSHIP_WEB_HOST} {
+	import app membership-web:3000
+}
+
+{$MEMBERSHIP_API_HOST} {
+	import app membership-api:8080
+}
+
+# --- fgv-spexipedia-deploy ---
+
+# /media/* is the public images (nginx sets their long cache lifetime), the rest is the web
+{$SPEXIPEDIA_WEB_HOST} {
+	@media path /media/*
+	handle @media {
+		import media spexipedia-media:80
+	}
+	handle {
+		import app spexipedia-web:3000
+	}
+}
+
+{$SPEXIPEDIA_API_HOST} {
+	import app spexipedia-api:8080
+}
+
+# --- fgv-spexify-deploy ---
+
+{$SPEXIFY_WEB_HOST} {
+	import app_uploads spexify-web:3000
+}
+
 # Spexify's API: the Subsonic gateway for apps, the signed links to audio and downloads that the web redirects the
-# player to, /docs and GraphQL. The web itself is on the staging tunnel. The container is reached on the shared network.
+# player to, /docs and GraphQL
 {$SPEXIFY_API_HOST} {
 	import security_headers
 	encode zstd gzip
@@ -41,22 +167,42 @@
 	}
 }
 
-# Spexflix's media: renditions, thumbnails and subtitles, behind signed addresses checked by spexflix-media (nginx)
-{$SPEXFLIX_MEDIA_HOST} {
-	import security_headers
-	@unsafe not method GET HEAD OPTIONS
-	respond @unsafe 405
-	reverse_proxy spexflix-media:80 {
-		flush_interval -1
-	}
+# --- fgv-spexflix-deploy ---
+
+{$SPEXFLIX_WEB_HOST} {
+	import app_uploads spexflix-web:3000
 }
 
-# Spexgram's media: originals, previews, thumbnails and video, behind signed addresses checked by spexgram-media (nginx)
+{$SPEXFLIX_API_HOST} {
+	import app spexflix-api:8080
+}
+
+# Renditions, thumbnails and subtitles, behind signed addresses checked by spexflix-media
+{$SPEXFLIX_MEDIA_HOST} {
+	import media spexflix-media:80
+}
+
+# --- fgv-spexgram-deploy ---
+
+{$SPEXGRAM_WEB_HOST} {
+	import app_uploads spexgram-web:3000
+}
+
+{$SPEXGRAM_API_HOST} {
+	import app_uploads spexgram-api:8080
+}
+
+# Originals, previews, thumbnails and video, behind signed addresses checked by spexgram-media
 {$SPEXGRAM_MEDIA_HOST} {
-	import security_headers
-	@unsafe not method GET HEAD OPTIONS
-	respond @unsafe 405
-	reverse_proxy spexgram-media:80 {
-		flush_interval -1
-	}
+	import media spexgram-media:80
+}
+
+# --- fgv-archive-deploy (Spexarkivet) ---
+
+{$ARCHIVE_WEB_HOST} {
+	import app_uploads archive-web:3000
+}
+
+{$ARCHIVE_API_HOST} {
+	import app_uploads archive-api:8080
 }
