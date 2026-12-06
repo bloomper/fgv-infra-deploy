@@ -15,7 +15,7 @@ statistics, the shared Docker network and, on staging, Mailpit. Each application
 | [fgv-spexgram-deploy][10] | Spexgram server, web, database, media server and Immich       |
 
 Cloudflare is used on staging only. Staging is published through a Cloudflare Tunnel, as below; production uses no
-Cloudflare Tunnel, DNS or Access and sits behind its own reverse proxy instead (see *Production*). The one Cloudflare
+Cloudflare Tunnel, DNS or Access and sits behind its own reverse proxy instead (see *Edge proxy*). The one Cloudflare
 service both use is the Turnstile CAPTCHA on Medlemskap's registration page.
 
 ```
@@ -56,7 +56,7 @@ and the project's own network with them, e.g. `fgv-infra-staging_keycloak_mysql_
 | `compose.tunnel.yaml`         | `cloudflared` connector for the Cloudflare Tunnel, staging only            |
 | `compose.staging.yaml`        | Staging additions: Mailpit catches all outgoing mail                       |
 | `compose.tailnet.yaml`, `tailnet/` | Spexify's API and Spexflix's and Spexgram's media servers published with Tailscale Funnel, staging only (see *Tailnet*) |
-| `compose.edge.yaml`, `edge/`  | The edge proxy for Spexify's API and Spexflix's and Spexgram's media, production only (see *Edge proxy*) |
+| `compose.edge.yaml`, `edge/`  | The edge proxy for every production hostname, production only (see *Edge proxy*) |
 | `staging.env.example`         | Template for `.env` on the staging host                                    |
 | `production.env.example`      | Template for `.env` on the production host                                 |
 | `bin/init-secrets.sh`         | Generates random secrets into `secrets/` (never overwrites existing ones)  |
@@ -374,10 +374,9 @@ A production host differs in these ways:
   an exact version such as `ghcr.io/umami-software/umami:3.5.0` (it migrates its database on start), so that an
   update happens only when `.env` changes
 - no Cloudflare: `COMPOSE_FILE` leaves out `compose.tunnel.yaml`, `secrets/cloudflared.env` stays empty, and there
-  is no Cloudflare Access. Production sits behind its own reverse proxy, which terminates TLS and forwards
-  `KEYCLOAK_HOST` to `keycloak-server:8080` and `ANALYTICS_HOST` to `umami-server:3000` (the table in section 2,
-  without Mailpit), and the hostnames in *Edge proxy*. Restrict Keycloak's admin console (`/auth/admin`) and Umami
-  there instead of with Access. Turnstile is used as on staging.
+  is no Cloudflare Access. Production's reverse proxy is `edge-caddy` (`compose.edge.yaml`, see *Edge proxy*). It
+  terminates TLS for every hostname, Keycloak's and Umami's included, and only lets `ADMIN_ALLOWED_IPS` reach
+  Keycloak's admin console (`/auth/admin`), its `master` realm and Umami, instead of Access. Turnstile is used as on staging.
 - after the one-time content migration, the client `fgv-content-migration` is disabled (see `fgv-content-migration`,
   *When the migration is done*): it may write through five applications' import APIs and nothing needs it afterwards
 - after the guide is migrated into Nyuppsättning, the client `fgv-revival-migration` is disabled (see
@@ -530,34 +529,97 @@ admin console makes it join again under a new name (`-1` appended) if the old on
 
 ## Edge proxy
 
-On production, Spexify's API and Spexflix's and Spexgram's media are served straight from the host: Cloudflare is not used there,
-and audio and video stay out of any CDN. `compose.edge.yaml` adds `edge-caddy`, which owns ports 80 and 443 and gets
-certificates from Let's Encrypt (`ACME_EMAIL`), for:
+On production, `compose.edge.yaml` adds `edge-caddy`, the one reverse proxy for every application on the host. It owns
+ports 80 and 443, gets certificates from Let's Encrypt (`ACME_EMAIL`) and reaches each container on the shared
+network. Cloudflare is not used there, so audio and video stay out of any CDN.
 
-| Hostname              | Routes                                                                                   |
-|-----------------------|------------------------------------------------------------------------------------------|
-| `SPEXIFY_API_HOST`    | `spexify-api:8080`: Subsonic apps (`/rest/*`), signed links to audio and downloads (`/media/*`), `/docs` |
-| `SPEXFLIX_MEDIA_HOST` | `spexflix-media:80`, GET, HEAD and OPTIONS only; nginx checks the signed addresses        |
-| `SPEXGRAM_MEDIA_HOST` | `spexgram-media:80`, GET, HEAD and OPTIONS only; nginx checks the signed addresses        |
+| Hostname                           | Routes                                                                                 |
+|------------------------------------|----------------------------------------------------------------------------------------|
+| `KEYCLOAK_HOST`                    | `keycloak-server:8080`: `/auth/realms/*` (except `master`), `/auth/resources/*` and `/auth/robots.txt` for everyone, the rest only from `ADMIN_ALLOWED_IPS` (see *Admin access*) |
+| `ANALYTICS_HOST`                   | `umami-server:3000`, only from `ADMIN_ALLOWED_IPS`                                     |
+| `<APP>_WEB_HOST`, `<APP>_API_HOST` | `<app>-web:3000` and `<app>-api:8080` for Spexregister (`spexregister-`), Nyuppsättning (`revival-`), Medlemskap (`membership-`), Spexipedia, Spexify, Spexflix, Spexgram and Spexarkivet (`archive-`) |
+| `SPEXIPEDIA_WEB_HOST`              | also `/media/*` to `spexipedia-media:80`, GET, HEAD and OPTIONS only (public images, cached long) |
+| `SPEXIFY_API_HOST`                 | Subsonic apps (`/rest/*`, requests up to 1 MB), signed links to audio and downloads, streamed unbuffered |
+| `SPEXFLIX_MEDIA_HOST`, `SPEXGRAM_MEDIA_HOST` | `spexflix-media:80` and `spexgram-media:80`, GET, HEAD and OPTIONS only; nginx checks the signed addresses |
 
-On a host that runs them:
+Requests may be up to 60 MB (tus chunks are at most 50 MB) on the webs of Spexify, Spexflix, Spexgram and Spexarkivet
+and on the APIs of Spexify, Spexgram and Spexarkivet. Caddy writes no access log, so Spexarkivet's share link tokens and
+Spexgram's signed addresses are never logged. Read `fgv-archive-deploy`, *Share link tokens in access logs*, before
+adding one.
 
-1. Point the hostnames at the host.
-2. Open only ports 80 and 443 in the firewall. MySQL, Navidrome and every other container publish no ports.
-3. Add `compose.edge.yaml` to `COMPOSE_FILE`, set `ACME_EMAIL` and the hostnames of the applications the host runs,
-   and `docker compose up -d edge-caddy`. It starts before the applications and answers 502 for them until they run.
-   A hostname left unset is served only as `<name>.localhost` with Caddy's internal certificate, which nothing outside
-   reaches and which needs no Let's Encrypt certificate, so a host without e.g. Spexgram leaves `SPEXGRAM_MEDIA_HOST`
-   out.
+On the production host:
 
-Production's own reverse proxy can serve these routes instead, or it leaves ports 80 and 443 to `edge-caddy` and gets
-its other hostnames added to `edge/Caddyfile`.
+1. Point every hostname at the host's public address, and forward only ports 80 and 443 to it (TCP, and UDP 443 for
+   HTTP/3). MySQL and every other container publish no ports.
+2. Add `compose.edge.yaml` to `COMPOSE_FILE`, and set `ACME_EMAIL`, `ADMIN_ALLOWED_IPS` and the hostnames in `.env`.
+   Keycloak uses the same hostnames. A hostname left unset is served only as `<name>.localhost` with Caddy's internal
+   certificate, which nothing outside reaches. A host without e.g. Spexgram leaves Spexgram's hostnames out.
+3. Run `docker compose up -d edge-caddy` only after `bin/configure-keycloak.sh` and `bin/configure-umami.sh` (see
+   *First start*). It answers 502 for an application until that application runs.
 
-The webs are not on this list: production's own reverse proxy serves them, as each deploy repository describes. One of
-them takes two routes on one hostname: Spexipedia's `WEB_HOST` sends `/media/*` to `spexipedia-media:80` (GET, HEAD and
-OPTIONS only; public images, cached long) and the rest to `spexipedia-web:3000` (see `fgv-spexipedia-deploy`,
-*Production*). Its API is reached by its web and the other applications on the shared network; its own hostname,
-`SPEXIPEDIA_API_HOST`, serves the whole API, like the other applications' (see `fgv-spexipedia-deploy`).
+### Admin access
+
+Keycloak's admin console and Umami's dashboard answer only addresses in `ADMIN_ALLOWED_IPS`, and everyone else gets
+403. On `KEYCLOAK_HOST`, everyone reaches only what logging in to the applications needs: the `fgv` realm's endpoints
+(login pages, tokens, keys, the account console) under `/auth/realms/`, and the themes' files under `/auth/resources/`.
+The `master` realm, whose users are Keycloak's super admins, the admin console (`/auth/admin`) and everything else,
+such as the welcome page at `/auth/`, are admins-only. Requests with `;` in the path are refused, so that `..;` can't
+get past these rules. The variable takes addresses or CIDR ranges, separated by spaces, and lets nobody in when unset. The applications
+are not affected, because they reach Keycloak and Umami on the shared network. Admins come in one of two ways:
+
+- **Tailscale (recommended):** the host joins the tailnet, and admins' devices reach it there. Put `100.64.0.0/10`,
+  Tailscale's address range, in the list. The tailnet's access rules then decide who is an admin.
+- **A fixed address:** an admin whose internet connection has a fixed IP address puts that address in the list.
+
+For example, `ADMIN_ALLOWED_IPS="100.64.0.0/10 203.0.113.10"`. Run `docker compose up -d edge-caddy` after changing it.
+
+The check relies on Caddy seeing visitors' real addresses. A port forward on the router and the tailnet both keep
+them. Don't add LAN ranges or Docker's ranges (`172.16.0.0/12`). Also publish only `A` records unless Docker's IPv6 is
+set up. Without it, Docker's userland proxy forwards IPv6 visitors from the bridge's gateway, a `172.x` address.
+
+#### Tailscale
+
+Use the tailnet that staging already uses (see *Tailnet (staging)*). Set it up once:
+
+1. **Access controls:** add a tag `fgv-production` owned by `autogroup:admin`, and a group `fgv-admins` with the
+   admins' logins. Allow only that group to reach the host on port 443, plus 22 if SSH goes over the tailnet too:
+
+   ```json
+   "groups":    {"group:fgv-admins": ["alice@example.org"]},
+   "tagOwners": {"tag:fgv-production": ["autogroup:admin"]},
+   "grants": [
+     {"src": ["group:fgv-admins"], "dst": ["tag:fgv-production"], "ip": ["tcp:443", "tcp:22"]}
+   ]
+   ```
+
+   The policy must not also contain the default rule that allows everything. Otherwise every machine in the tailnet
+   reaches the host, staging's Funnel containers included, and `100.64.0.0/10` lets them in.
+2. **On the host** (not in a container, so that the tailnet reaches the ports Docker publishes with the visitor's
+   address intact):
+
+   ```shell
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up --advertise-tags=tag:fgv-production --hostname=fgv-production
+   tailscale ip -4                 # the host's tailnet address, e.g. 100.101.102.103
+   ```
+
+   A tagged machine doesn't expire, so it stays logged in.
+3. **On each admin's computer:** install Tailscale, log in, and make the two admin hostnames resolve to the host's
+   tailnet address. Their DNS records point at the public address, so traffic for them would otherwise not use the
+   tailnet. In `/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`:
+
+   ```
+   100.101.102.103 auth.example.org analytics.example.org
+   ```
+
+   The certificates are the same, so the browser notices no difference. The admin's ordinary logins to the applications
+   also go through the tailnet then, which does no harm. While Tailscale is off, these names don't answer at all, so
+   remove the lines on a computer that leaves the group.
+
+The router forwards ports 80 and 443 to this host alone, so every public hostname has to be served here. If other
+servers behind the same address ever need those ports too, put a proxy in front that passes TLS through by SNI and
+speaks the PROXY protocol, and have Caddy read it (`proxy_protocol` listener wrapper). Without the PROXY protocol,
+every visitor would seem to come from that proxy, and `ADMIN_ALLOWED_IPS` would no longer work.
 
 Every application with an MCP server (Spexregister, Nyuppsättning, Spexipedia, Spexify, Spexflix, Spexgram,
 Spexarkiv and Medlemskap) needs its `*_API_HOST` to reach `/api/mcp` and `/.well-known/oauth-protected-resource/*` on its API, since
