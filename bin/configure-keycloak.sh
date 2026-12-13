@@ -51,6 +51,30 @@ else
   done
 fi
 
+# MEDIA on fgv-spexregister came after the first realm import: Spexgram's and Spexflix's servers ask Spexregister which
+# spex a user's spexare was active in
+register_uuid=$(client_uuid fgv-spexregister)
+if [[ -z "$register_uuid" ]]; then
+  echo "skipped the MEDIA role: the realm has no client fgv-spexregister"
+else
+  if ! kcadm get "clients/$register_uuid/roles/MEDIA" -r "$KEYCLOAK_REALM" >/dev/null 2>&1; then
+    kcadm create "clients/$register_uuid/roles" -r "$KEYCLOAK_REALM" -s name=MEDIA \
+      -s "description=Spexgram's and Spexflix's service accounts: the spex a user's spexare was active in"
+  fi
+  for client in fgv-spexgram-service fgv-spexflix-service; do
+    uuid=$(client_uuid "$client")
+    if [[ -z "$uuid" ]]; then
+      echo "skipped $client MEDIA role: the realm has no such client"
+      continue
+    fi
+    kcadm add-roles -r "$KEYCLOAK_REALM" --uusername "service-account-$client" --cclientid fgv-spexregister --rolename MEDIA
+    kcadm get "clients/$register_uuid/roles/MEDIA" -r "$KEYCLOAK_REALM" \
+      | sed '1s/^/[/; $s/$/]/' \
+      | kcadm create "clients/$uuid/scope-mappings/clients/$register_uuid" -r "$KEYCLOAK_REALM" -f -
+    echo "updated $client with fgv-spexregister: MEDIA"
+  done
+fi
+
 web_clients=(fgv-spexregister fgv-revival fgv-spexify fgv-spexflix fgv-spexgram fgv-archive fgv-spexipedia fgv-membership)
 for client in "${web_clients[@]}"; do
   client_id=$(client_uuid "$client")
