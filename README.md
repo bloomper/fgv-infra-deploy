@@ -204,6 +204,9 @@ changes:
 - gives the clients that call Keycloak's admin API (`fgv-admin`, `fgv-spexify-service`, `fgv-spexgram-service`,
   `fgv-archive-service`) the default client scope `kc-admin-api`. From Keycloak 26.8.2 the admin API only accepts
   tokens with the audience that scope adds. A realm imported before that version gets it from here
+- creates the role `MEDIA` on `fgv-spexregister` and gives it, with a scope mapping, to `fgv-spexgram-service` and
+  `fgv-spexflix-service`, which ask Spexregister which spex a user was active in. A realm imported before the role
+  existed gets it from here
 - maps each web client (`fgv-spexregister`, `fgv-revival`, `fgv-spexify`, `fgv-spexflix`, `fgv-spexgram`, `fgv-archive`,
   `fgv-spexipedia`)
   to the `USER` role of the others, so each web's application switcher lists the applications the user can open. A realm imported before
