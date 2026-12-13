@@ -22,14 +22,14 @@ applications keep copies, and how they talk to each other. Editors' version, in 
 
 | Master | Information (edited only here) | Who copies or reads it, and how |
 |---|---|---|
-| **Spexipedia** | Spex categories, spex, revivals (a spex with a parent), task categories, tasks (with *board*), characters, scenes, **numbers** (act, position, title, kind, original song, first line, credits, who sings it), revival changes, spex pages and their own images (no people), facts, wiki articles, kinds (number, credit, image, fact) | Change feed (`SYNC`): Spexregister (all base data and characters), Spexarkivet (spex, numbers, characters, tasks → instruments), Spexify (spex, categories, numbers with kind and credits), Spexflix and Spexgram (spex, categories). Live: Nyuppsättning (spex, tasks), Spexify (numbers, characters, kinds) |
+| **Spexipedia** | Spex categories, spex, revivals (a spex with a parent), task categories, tasks (with *board*), characters, scenes, **numbers** (act, position, title, kind, original song, first line, credits, who sings it), revival changes, spex pages and their own images (no people), facts, each production's premiere, venues, number of performances and tours, wiki articles, kinds (number, credit, image, fact) | Change feed (`SYNC`): Spexregister (all base data and characters), Spexarkivet (spex, numbers, characters, tasks → instruments), Spexify (spex, categories, numbers with kind and credits), Spexflix and Spexgram (spex, categories). Live: Nyuppsättning (spex, tasks), Spexify (numbers, characters, kinds) |
 | **Spexregister** | Spexare and their addresses, consents, tags, images and locations; activities (who did which task in which spex, who played which character); external (CING) memberships; users and permissions; news | Live only, never copied: Spexipedia (`SPEXIPEDIA`: participants, names/nicknames of published spexare), Nyuppsättning (`REVIVAL`), Medlemskap (`MEMBERSHIP`, planned) |
 | **Medlemskap** (planned; accounts first) | Internal (FGV) memberships, fees, payment requests and reports, bank imports, payments, refunds, applications, reminders; the *administration* of accounts: registration, and who may use which application with which roles (the accounts themselves, passwords and sessions stay in Keycloak) | Feed `membershipChanges` (`SYNC`): Spexregister keeps a read-only copy of PAID and WAIVED memberships |
 | **Spexarkivet** | Manuscripts and other documents with their kinds; **books** (spex books, songbooks, anniversary books: volume, year, cover, song list → numbers, words-only flag; a book may have no scan yet); arrangements (→ number), material versions, files, own instruments, shares and access requests | Live: Spexify (`SPEXIFY`: sheet music by number id), Spexipedia (`LINKS`: manuscripts, arrangements, books by spex and number) |
 | **Spexify** | **Albums**, which are FGV's discography: title, kind, medium, catalogue number, released, recorded, covers, conductor, spex (an album may have no audio yet); tracks (→ number, performers, audio); the **sung lyrics** with timing and history; score sync maps; playlists and listening | Live: Spexipedia (`SPEXIPEDIA`: discography and *Listen*), Spexflix (`spexTracks` for chapters) |
 | **Spexflix** | Videos, renditions, subtitles, chapters (→ Spexify track), video credits as shown on screen, video kinds, collections, playlists, watching | Live: Spexify (`chapterLinks`: *Watch in Spexflix*), Spexipedia (`spexipediaVideos`) |
 | **Spexgram** | Albums of photos and short videos of people, items (stored in Immich), album kinds, contributions, moderation | Live: Spexipedia (`SPEXIPEDIA`: picked items, albums of a spex) |
-| **Nyuppsättning** | The revival *project*: members and their capabilities, participants (→ spexare), pending people (until they are spexare), responses, shifts, fees, budget, events, guide, meetings, decision log, mailings, news | Writes at closing: the revival spex in Spexipedia (`REVIVAL`), activities in Spexregister (`REVIVAL`); later payment requests in Medlemskap |
+| **Nyuppsättning** | The revival *project*: members and their capabilities, participants (→ spexare), pending people (until they are spexare), responses, shifts, fees, budget, events, guide, meetings, decision log, mailings, news | Writes at closing: the revival spex in Spexipedia and its premiere, venues and number of performances (`REVIVAL`), activities in Spexregister (`REVIVAL`); later payment requests in Medlemskap |
 | **Keycloak** (`fgv-keycloak`) | Accounts, clients and roles; sample users in `sample-users.tsv` here | Every application |
 
 ### 2.1 Easily confused
@@ -87,7 +87,7 @@ flowchart LR
   FLIX -- spexTracks --> FY
   GRAM --> IM
 
-  REV -- "REVIVAL: create revival, read spex/tasks" --> PEDIA
+  REV -- "REVIVAL: create revival, set its performances, read spex/tasks" --> PEDIA
   REV -- "REVIVAL: read spexare, write activities" --> REG
   REV -. "payment requests (planned)" .-> MEM
   MEM -. "MEMBERSHIP (planned)" .-> REG
@@ -131,7 +131,7 @@ again in the master (or, in Spexregister and Spexarkivet, the whole feed is pull
 | Spexify → Spexarkivet | `SPEXIFY` | Sheet music by number id |
 | Spexify → Spexflix | `SPEXIFY` | Chapters linked to tracks |
 | Spexflix → Spexify | `SPEXFLIX` | Tracks of a spex, for chapters |
-| Nyuppsättning → Spexipedia | `REVIVAL` | Read spex and tasks; create the revival |
+| Nyuppsättning → Spexipedia | `REVIVAL` | Read spex and tasks; create the revival; at closing set its premiere, venues and number of performances |
 | Nyuppsättning → Spexregister | `REVIVAL` | Read spexare; at closing create spexare, activities |
 | Medlemskap → Spexregister (planned) | `MEMBERSHIP` | Read spexare; create a spexare for an accepted application |
 | fgv-content-migration → all | `IMPORT`, `SYNC` | One-time migration through each master's import API |
