@@ -11,6 +11,11 @@
 # added, mask the tokens as fgv-archive-deploy's README describes.
 
 (security_headers) {
+	# Production has no Cloudflare in front, so a CF-Connecting-IP or X-Real-IP header can only be the visitor's own
+	# invention. The webs read the visitor's address from CF-Connecting-IP first (on staging Cloudflare sets it), then
+	# from X-Forwarded-For, which Caddy sets itself; dropping these two keeps a visitor from naming their own address.
+	request_header -Cf-Connecting-Ip
+	request_header -X-Real-Ip
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options nosniff
