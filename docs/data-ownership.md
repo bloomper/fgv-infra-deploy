@@ -26,8 +26,8 @@ applications keep copies, and how they talk to each other. Editors' version, in 
 | **Spexregister** | Spexare and their addresses, consents, tags, images and locations; activities (who did which task in which spex, who played which character); external (CING) memberships; users and permissions; news | Live only, never copied: Spexipedia (`SPEXIPEDIA`: participants, names/nicknames of published spexare), Nyuppsättning (`REVIVAL`), Medlemskap (`MEMBERSHIP`, planned) |
 | **Medlemskap** (planned; accounts first) | Internal (FGV) memberships, fees, payment requests and reports, bank imports, payments, refunds, applications, reminders; the *administration* of accounts: registration, and who may use which application with which roles (the accounts themselves, passwords and sessions stay in Keycloak) | Feed `membershipChanges` (`SYNC`): Spexregister keeps a read-only copy of PAID and WAIVED memberships |
 | **Spexarkivet** | Manuscripts and other documents with their kinds; **books** (spex books, songbooks, anniversary books: volume, year, cover, song list → numbers, words-only flag; a book may have no scan yet); arrangements (→ number), material versions, files, own instruments, shares and access requests | Live: Spexify (`SPEXIFY`: sheet music by number id), Spexipedia (`LINKS`: manuscripts, arrangements, books by spex and number) |
-| **Spexify** | **Albums**, which are FGV's discography: title, kind, medium, catalogue number, released, recorded, covers, conductor, spex (an album may have no audio yet); tracks (→ number, performers, audio); the **sung lyrics** with timing and history; score sync maps; playlists and listening | Live: Spexipedia (`SPEXIPEDIA`: discography and *Listen*), Spexflix (`spexTracks` for chapters) |
-| **Spexflix** | Videos, renditions, subtitles, chapters (→ Spexify track), video credits as shown on screen, video kinds, collections, playlists, watching | Live: Spexify (`chapterLinks`: *Watch in Spexflix*), Spexipedia (`spexipediaVideos`) |
+| **Spexify** | **Albums**, which are FGV's discography: title, kind, medium, catalogue number, released, recorded, covers, conductor, spex (an album may have no audio yet); tracks (→ number, performers and, without a number, lyrics authors and arrangers, each → spexare or a name for someone outside FGV, audio); the **sung lyrics** with timing and history; score sync maps; playlists and listening | Live: Spexipedia (`SPEXIPEDIA`: discography and *Listen*), Spexflix (`spexTracks` for chapters) |
+| **Spexflix** | Videos, renditions, subtitles, chapters (→ Spexify track), video credits (→ spexare, or a name for someone outside FGV, with the role as shown on screen), video kinds, collections, playlists, watching | Live: Spexify (`chapterLinks`: *Watch in Spexflix*), Spexipedia (`spexipediaVideos`) |
 | **Spexgram** | Albums of photos and short videos of people, items (stored in Immich), album kinds, contributions, moderation | Live: Spexipedia (`SPEXIPEDIA`: picked items, albums of a spex) |
 | **Nyuppsättning** | The revival *project*: members and their capabilities, participants (→ spexare), pending people (until they are spexare), responses, shifts, fees, budget, events, guide, meetings, decision log, mailings, news | Writes at closing: the revival spex in Spexipedia and its premiere, venues and number of performances (`REVIVAL`), activities in Spexregister (`REVIVAL`); later payment requests in Medlemskap |
 | **Keycloak** (`fgv-keycloak`) | Accounts, clients and roles; sample users in `sample-users.tsv` here | Every application |
@@ -131,6 +131,8 @@ again in the master (or, in Spexregister and Spexarkivet, the whole feed is pull
 | Spexify → Spexarkivet | `SPEXIFY` | Sheet music by number id |
 | Spexify → Spexflix | `SPEXIFY` | Chapters linked to tracks |
 | Spexflix → Spexify | `SPEXFLIX` | Tracks of a spex, for chapters |
+| Spexflix, Spexgram → Spexregister | `MEDIA` | The spex a user was active in, for videos and albums only for participants |
+| Spexflix, Spexify → Spexregister | `MEDIA` | Picking credits, and the names of credited spexare (published spexare only, cached ≤ 10 min, never stored) |
 | Nyuppsättning → Spexipedia | `REVIVAL` | Read spex and tasks; create the revival; at closing set its premiere, venues and number of performances |
 | Nyuppsättning → Spexregister | `REVIVAL` | Read spexare; at closing create spexare, activities |
 | Medlemskap → Spexregister (planned) | `MEMBERSHIP` | Read spexare; create a spexare for an accepted application |
@@ -142,7 +144,6 @@ again in the master (or, in Spexregister and Spexarkivet, the whole feed is pull
 - Nyuppsättning still records the FGV membership of participants with Spexregister's `membershipCreate`. In the
   target, it creates a payment request in Medlemskap, and Spexregister gets the membership from Medlemskap's feed.
   This waits for Medlemskap M1.
-- Spexflix's video credits are free text "as shown on screen", not spexare references.
 - Changes to follow from this page (2026-11-19): Spexipedia's recordings move to Spexify albums, Spexipedia's books
   move to Spexarkivet, Spexify tracks take their credits from the number, Spexarkivet drops the number's old
   lyricist and composer columns (servers done 2026-11-19), and every web gets *Ändra i \<app\>* links.

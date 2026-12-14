@@ -52,16 +52,16 @@ else
 fi
 
 # MEDIA on fgv-spexregister came after the first realm import: Spexgram's and Spexflix's servers ask Spexregister which
-# spex a user's spexare was active in
+# spex a user's spexare was active in, and Spexflix's and Spexify's read published spexare to credit them
 register_uuid=$(client_uuid fgv-spexregister)
 if [[ -z "$register_uuid" ]]; then
   echo "skipped the MEDIA role: the realm has no client fgv-spexregister"
 else
   if ! kcadm get "clients/$register_uuid/roles/MEDIA" -r "$KEYCLOAK_REALM" >/dev/null 2>&1; then
     kcadm create "clients/$register_uuid/roles" -r "$KEYCLOAK_REALM" -s name=MEDIA \
-      -s "description=Spexgram's and Spexflix's service accounts: the spex a user's spexare was active in"
+      -s "description=Spexgram's, Spexflix's and Spexify's service accounts: the spex a user's spexare was active in, published spexare for credits"
   fi
-  for client in fgv-spexgram-service fgv-spexflix-service; do
+  for client in fgv-spexgram-service fgv-spexflix-service fgv-spexify-service; do
     uuid=$(client_uuid "$client")
     if [[ -z "$uuid" ]]; then
       echo "skipped $client MEDIA role: the realm has no such client"
