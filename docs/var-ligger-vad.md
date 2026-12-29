@@ -12,7 +12,7 @@ Teknisk version: [data-ownership.md](data-ownership.md).
 |---|---|
 | **Spexipedia** | Spexen själva: spex, nyuppsättningar, spexkategorier, funktioner och funktionskategorier, roller, scener, **nummer** (låtarna i spexet, med upphovspersoner och vem som sjunger), spexsidornas texter och bilder utan personer, artiklar |
 | **Spexregistret** | Människor: spexare, adresser, samtycken, vem som gjorde vad i vilket spex, vem som spelade vilken roll, CING-medlemskap |
-| **Medlemskap** (kommer) | FGV-medlemskap och avgifter |
+| **Medlemskap** | FGV-medlemskap och avgifter |
 | **Spexarkivet** | Papper: manus, program, noter och arrangemang, pressklipp och andra dokument, **spexböcker och sångböcker** |
 | **Spexify** | Ljud: **skivor** (även sådana som ännu inte är digitaliserade), låtar på skivorna, sångtexter |
 | **Spexflix** | Film: videor, kapitel, medverkande som de står i filmen |
@@ -85,7 +85,7 @@ visas.
 **Spexregistret.** Ingen annan applikation sparar namn eller adresser.
 
 ### … registrera ett medlemskap
-FGV-medlemskap: **Medlemskap** (när den finns, till dess Spexregistret). CING-medlemskap: **Spexregistret**.
+FGV-medlemskap: **Medlemskap**. CING-medlemskap: **Spexregistret**.
 
 ### … skriva om en tradition, en turné eller en anekdot
 **Spexipedia → Artiklar.** Alla inloggade kan skriva.

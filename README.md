@@ -198,7 +198,8 @@ changes:
 
 - sets the secret of each client in `secrets/clients/`: `fgv-admin`, every application's web client
   (`fgv-spexregister`, `fgv-revival`, `fgv-spexify` and so on), every service account (`fgv-revival-service`,
-  `fgv-spexipedia-service` and so on), `fgv-content-migration` and `fgv-revival-migration`. The secrets in `fgv.json` are public
+  `fgv-spexipedia-service` and so on), `fgv-external-payment-service`, `fgv-content-migration`,
+  `fgv-revival-migration` and `fgv-spexregister-migration`. The secrets in `fgv.json` are public
 - gives the service account of `fgv-admin` the `realm-management` roles the applications need, including
   `manage-events` so that migrating can turn off the event listener `fgv-admin-notification`
 - gives the clients that call Keycloak's admin API (`fgv-admin`, `fgv-spexify-service`, `fgv-spexgram-service`,
@@ -208,8 +209,11 @@ changes:
   `fgv-spexflix-service` and `fgv-spexify-service`, which ask Spexregister which spex a user was active in and read
   published spexare to credit them on videos and tracks. A realm imported before the role existed, or before Spexify
   had it, gets it from here
+- creates the role `ARCHIVE` on `fgv-spexify` and gives it, with a scope mapping, to `fgv-archive-service`, which asks
+  Spexify which published tracks are recordings of its arrangements' numbers. A realm imported before the role existed
+  gets it from here
 - maps each web client (`fgv-spexregister`, `fgv-revival`, `fgv-spexify`, `fgv-spexflix`, `fgv-spexgram`, `fgv-archive`,
-  `fgv-spexipedia`)
+  `fgv-spexipedia`, `fgv-membership`)
   to the `USER` role of the others, so each web's application switcher lists the applications the user can open. A realm imported before
   that mapping existed gets it from here
 - selects `KEYCLOAK_THEME` as the realm's login, account and email theme
@@ -248,7 +252,7 @@ therefore runs inside the container, before the route is published:
 - adds a website per application, unless it exists, and prints their IDs: `SPEXREGISTER_NAME` for
   `SPEXREGISTER_WEB_HOST`, `REVIVAL_NAME` for `REVIVAL_WEB_HOST`, `SPEXIFY_NAME` for `SPEXIFY_WEB_HOST`,
   `SPEXFLIX_NAME` for `SPEXFLIX_WEB_HOST`, `SPEXGRAM_NAME` for `SPEXGRAM_WEB_HOST`, `ARCHIVE_NAME` for
-  `ARCHIVE_WEB_HOST` and `SPEXIPEDIA_NAME` for `SPEXIPEDIA_WEB_HOST`
+  `ARCHIVE_WEB_HOST`, `SPEXIPEDIA_NAME` for `SPEXIPEDIA_WEB_HOST` and `MEMBERSHIP_NAME` for `MEMBERSHIP_WEB_HOST`
 
 Put each ID in its deploy repository's `.env` as `UMAMI_WEBSITE_ID` and recreate its web container. Without the ID the
 application sends nothing. You can run the script again safely. Once `admin` has two-factor authentication (under
