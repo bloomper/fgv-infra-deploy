@@ -75,6 +75,24 @@ else
   done
 fi
 
+# ARCHIVE on fgv-spexify came after the first realm import: Spexarkiv's server asks Spexify which published tracks are
+# recordings of its arrangements' numbers (Listen in Spexify)
+spexify_uuid=$(client_uuid fgv-spexify)
+archive_service_uuid=$(client_uuid fgv-archive-service)
+if [[ -z "$spexify_uuid" || -z "$archive_service_uuid" ]]; then
+  echo "skipped the ARCHIVE role: the realm lacks fgv-spexify or fgv-archive-service"
+else
+  if ! kcadm get "clients/$spexify_uuid/roles/ARCHIVE" -r "$KEYCLOAK_REALM" >/dev/null 2>&1; then
+    kcadm create "clients/$spexify_uuid/roles" -r "$KEYCLOAK_REALM" -s name=ARCHIVE \
+      -s "description=Spexarkiv's service account: which published tracks are recordings of given numbers"
+  fi
+  kcadm add-roles -r "$KEYCLOAK_REALM" --uusername service-account-fgv-archive-service --cclientid fgv-spexify --rolename ARCHIVE
+  kcadm get "clients/$spexify_uuid/roles/ARCHIVE" -r "$KEYCLOAK_REALM" \
+    | sed '1s/^/[/; $s/$/]/' \
+    | kcadm create "clients/$archive_service_uuid/scope-mappings/clients/$spexify_uuid" -r "$KEYCLOAK_REALM" -f -
+  echo "updated fgv-archive-service with fgv-spexify: ARCHIVE"
+fi
+
 web_clients=(fgv-spexregister fgv-revival fgv-spexify fgv-spexflix fgv-spexgram fgv-archive fgv-spexipedia fgv-membership)
 for client in "${web_clients[@]}"; do
   client_id=$(client_uuid "$client")
