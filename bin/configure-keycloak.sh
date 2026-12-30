@@ -129,3 +129,27 @@ if [[ -s secrets/SMTP_PASSWORD ]]; then
 fi
 kcadm update "realms/$KEYCLOAK_REALM" "${smtp[@]}"
 echo "updated mail settings ($SMTP_HOST:$SMTP_PORT)"
+
+# The blacklist is a file in the image, and Keycloak refuses a policy whose file is missing. It is therefore set here and
+# not in fgv.json, which the servers' integration tests import into the stock Keycloak image.
+blacklist=common-passwords.txt
+policy=$(kcadm get "realms/$KEYCLOAK_REALM" --fields passwordPolicy --format csv --noquotes | tr -d '\r')
+if ! docker compose exec -T keycloak-server test -f "/opt/keycloak/data/password-blacklists/$blacklist"; then
+  echo "skipped the password blacklist: KEYCLOAK_IMAGE is older than it"
+elif [[ "$policy" == *passwordBlacklist* ]]; then
+  echo "the password policy already has a blacklist"
+else
+  kcadm update "realms/$KEYCLOAK_REALM" -s "passwordPolicy=${policy:+$policy and }passwordBlacklist($blacklist)"
+  echo "added the blacklist to the password policy"
+fi
+
+# Realms made by an older image have 2048-bit RSA keys; Keycloak makes a new key when the size changes, and does nothing
+# when it is the same. Last, and the master realm after the other, because it ends this script's own login.
+for realm in "$KEYCLOAK_REALM" master; do
+  providers=$(kcadm get components -r "$realm" -q type=org.keycloak.keys.KeyProvider --fields id,providerId --format csv --noquotes | tr -d '\r')
+  ids=$(awk -F, '$2=="rsa-generated"{sig=$1} $2=="rsa-enc-generated"{print $1} END{if (sig) print sig}' <<<"$providers")
+  for id in $ids; do
+    kcadm update "components/$id" -r "$realm" -s 'config.keySize=["3072"]'
+  done
+  echo "updated $realm's RSA keys to 3072 bits"
+done

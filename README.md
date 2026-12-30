@@ -218,6 +218,10 @@ changes:
   that mapping existed gets it from here
 - selects `KEYCLOAK_THEME` as the realm's login, account and email theme
 - sets the realm's mail settings from the `SMTP_*` variables, `MAIL_FROM` and `secrets/SMTP_PASSWORD`
+- adds the image's blacklist of common passwords to the realm's password policy
+- replaces 2048-bit RSA keys, in a realm made by an older image, with 3072-bit ones, in the master realm too. Access
+  tokens signed with the old key, which last five minutes, stop working. When the keys already have that size, nothing
+  happens
 
 You can run it again safely. Everything else comes from `fgv.json`, which reads the names and addresses of the
 applications from the variables above.
