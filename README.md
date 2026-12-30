@@ -63,7 +63,7 @@ and the project's own network with them, e.g. `fgv-infra-staging_keycloak_mysql_
 | `bin/configure-keycloak.sh`   | Sets client secrets, theme and mail settings in the realm                  |
 | `bin/configure-umami.sh`      | Sets Umami's admin password and adds the applications' websites            |
 | `bin/seed-users.sh`, `sample-users.tsv` | Creates or resets the sample users of every application (staging and local only, see *Sample users*) |
-| `bin/backup-db.sh`            | Dumps the databases into `backups/`, pruning dumps older than 14 days      |
+| `bin/backup-db.sh`            | Backs up the databases with restic, encrypted, keeping 14 days              |
 | `local/`                      | The local development stack, see *Local development*                       |
 | `docs/data-ownership.md`      | Which application is the master of which information, the copies and how the applications talk |
 | `docs/var-ligger-vad.md`      | The same for editors, in Swedish: where each kind of information is entered |
@@ -331,22 +331,55 @@ newline, e.g. `printf '%s' '<password>' > secrets/SMTP_PASSWORD`. Check the resu
 | volume `mailpit_data`        | Caught mail (staging only)       | not needed             |
 | `secrets/`                   | Passwords and client secrets     | copy off the host once |
 
-`bin/backup-db.sh` uses `mysqldump --single-transaction` and `pg_dump`, both consistent without stopping anything. Run it
-nightly from the host user's crontab (`crontab -e`):
+`bin/backup-db.sh` uses `mysqldump --single-transaction` and `pg_dump`, both consistent without stopping anything. The
+dumps hold personal data, password hashes and Keycloak's private signing keys, so they go straight into restic, which
+encrypts them, and are never on disk in readable form.
 
-```
-20 2 * * * /home/<user>/fgv-infra-deploy/bin/backup-db.sh >> /home/<user>/fgv-infra-deploy/backups/backup.log 2>&1
-```
+### Backups with restic
 
-`BACKUP_KEEP_DAYS` sets how many days of dumps to keep (default 14). Copy `backups/` off the host as well, e.g.
-with `rclone` or `rsync`; a backup on the same disk doesn't survive losing the disk.
+Every FGV application's backup scripts use the same restic repository. Once per host:
 
-To restore a dump:
+1. Install restic 0.17 or later (`restic version`). Older distributions have older versions: Debian 12 and Ubuntu 24.04
+   do, so take the binary from [restic's releases](https://github.com/restic/restic/releases) there.
+2. Make the repository's password, and **keep a copy somewhere else**, e.g. in a password manager: without it no backup
+   can be read.
+
+   ```shell
+   (umask 077; openssl rand -base64 32 > ~/.restic-password)
+   ```
+
+3. Create the repository, which must not be on this host, e.g. over SFTP:
+
+   ```shell
+   export RESTIC_REPOSITORY=sftp:<user>@<backup host>:/fgv RESTIC_PASSWORD_FILE=~/.restic-password
+   restic init
+   ```
+
+4. Schedule the scripts in the host user's crontab (`crontab -e`), with the two variables at the top. Each application's
+   repository has a `bin/backup-db.sh`, and those with files also `bin/backup-media.sh` or `bin/backup-files.sh`:
+
+   ```
+   RESTIC_REPOSITORY=sftp:<user>@<backup host>:/fgv
+   RESTIC_PASSWORD_FILE=/home/<user>/.restic-password
+   20 2 * * * /home/<user>/fgv-infra-deploy/bin/backup-db.sh >> /home/<user>/backup.log 2>&1
+   30 2 * * * /home/<user>/spexregister-deploy/bin/backup-db.sh >> /home/<user>/backup.log 2>&1
+   ```
+
+   restic must be on cron's `PATH`, which is usually only `/usr/bin:/bin`; otherwise set `PATH` there too. A script
+   waits up to 30 minutes for another one that has locked the repository.
+
+`BACKUP_KEEP_DAYS` sets how many days of database backups to keep (default 14). `restic snapshots` lists them, and
+`restic check` verifies the repository. Try a restore now and then.
+
+`secrets/` isn't in these backups. Copy each repository's `secrets/` off the host once, and again when a secret changes,
+encrypted and apart from the restic repository.
+
+To restore the latest dump (or put a snapshot's id instead of `latest`):
 
 ```shell
-gunzip -c backups/<timestamp>/keycloak-mysql.sql.gz | docker compose exec -T keycloak-mysql \
+restic dump --tag fgv-infra-db --path /keycloak-mysql.sql latest keycloak-mysql.sql | docker compose exec -T keycloak-mysql \
   sh -c 'MYSQL_PWD=$(cat /run/secrets/KEYCLOAK_MYSQL_ROOT_PASSWORD) mysql -uroot "$MYSQL_DATABASE"'
-gunzip -c backups/<timestamp>/umami-postgres.sql.gz | docker compose exec -T umami-postgres \
+restic dump --tag fgv-infra-db --path /umami-postgres.sql latest umami-postgres.sql | docker compose exec -T umami-postgres \
   sh -c 'psql -q -U "$POSTGRES_USER" "$POSTGRES_DB"'
 ```
 
@@ -360,7 +393,7 @@ docker compose down -v                    # removes the volumes: Keycloak realm 
 ```
 
 Stop the applications first, since their containers are attached to the shared network. Then repeat *First start*.
-Run `bin/seed-users.sh` again for the sample users. The secrets in `secrets/` and the dumps in `backups/` are kept.
+Run `bin/seed-users.sh` again for the sample users. The secrets in `secrets/` are kept.
 
 ## Memory
 
@@ -381,7 +414,7 @@ A production host differs in these ways:
 - `.env` copied from `production.env.example`, with a real SMTP relay instead of Mailpit (see *Mail*; the values in
   the example are placeholders)
 - no sample users: the realm in the Keycloak image contains none
-- `bin/backup-db.sh` scheduled in cron, with `backups/` copied to off-host storage
+- `bin/backup-db.sh` scheduled in cron, to a restic repository on another host (see *Backups with restic*)
 - `KEYCLOAK_IMAGE` pinned to a release, e.g. `bloomper/fgv-keycloak:1.1.0`, instead of `develop`, `UMAMI_IMAGE` to
   an exact version such as `ghcr.io/umami-software/umami:3.5.0` (it migrates its database on start), so that an
   update happens only when `.env` changes
